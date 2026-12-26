@@ -194,7 +194,8 @@ def legacy_metadata_row(row: Tag, cells: list[str]) -> bool:
     return True
 
 
-def _headerless_fingerprint(soup: BeautifulSoup, schema: TableSchema, nodes: list[Tag], raw: list[str]) -> bool:
+def _headerless_fingerprint(soup: BeautifulSoup, schema: TableSchema, row: Tag,
+                            nodes: list[Tag], raw: list[str]) -> bool:
     if len(raw) != len(schema.fields) or not raw[0].isdigit():
         return False
     if schema.name == "ETAX":
@@ -204,7 +205,7 @@ def _headerless_fingerprint(soup: BeautifulSoup, schema: TableSchema, nodes: lis
         return False
     if schema.name == "ETAX_LEGACY":
         match = re.search(r"downloadTkhai\(\s*['\"]([^'\"]+)['\"]", str(nodes[11]))
-        identity = match.group(1) == raw[1] if match else legacy_metadata_row(nodes[0].parent, raw)
+        identity = match.group(1) == raw[1] if match else legacy_metadata_row(row, raw)
         return bool(identity and raw[5].isdigit() and (not raw[6] or raw[6].isdigit()) and not raw[8])
     if schema.name == "GNT":
         detail = re.search(r"chiTietCT\(\s*['\"]?(\d+)", str(nodes[4]))
@@ -330,7 +331,7 @@ def parse_table(html: str, schema: TableSchema, decoder: Callable[[Tag, list[str
             cells = [raw[selected[name]] if name in selected and selected[name] < len(raw) else "" for name in schema.fields]
         else:
             cells = raw
-            if not _headerless_fingerprint(soup, schema, nodes, raw):
+            if not _headerless_fingerprint(soup, schema, row, nodes, raw):
                 error = "HEADERLESS_SCHEMA_UNVERIFIED"
         if error is None:
             values = dict(zip(schema.fields, cells, strict=True))
