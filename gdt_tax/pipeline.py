@@ -27,6 +27,7 @@ from .orchestration import consume_record, pages, search_page
 from .ownership import prepare_output
 from .portal_profiles import profile_for
 from .portals import build_portals
+from .portals.dvc import no_declaration_file
 from .run_hooks import RunBudget, RunHooks
 from .storage import ZipStore, write_metadata
 
@@ -188,6 +189,8 @@ class Pipeline:
             )
         summary.downloaded = len(succeeded)
         summary.discovered = len(records)
+        summary.unavailable = sum(r.download_status == "unavailable" and key not in succeeded
+                                  for key, r in records.items())
         summary.expected = len(self.target_ids) if self.target_ids is not None else 1 if self.settings.case_id else len(records)
         summary.attachments_complete = all(item.complete for item in self.attachments.values())
         summary.attachments_discovered = sum(item.discovered for item in self.attachments.values())
@@ -258,7 +261,15 @@ class Pipeline:
                 self._download_attachments(portal, record)
             succeeded.add(record.record_key)
             return True
+        if record.download_status == "unavailable":
+            if record.nguon == SOURCE_ETAX_LEGACY:
+                self._download_attachments(portal, record)
+            return False
         detail_url, csrf = portal.fetch_detail_csrf(record)
+        if record.download_status == "unavailable":
+            if csrf:
+                self._download_attachments(portal, record, detail_url=detail_url, csrf=csrf)
+            return False
         if not csrf and not getattr(portal, "csrf_optional", False):
             self.record_errors[record.record_key] = "Cổng không trả mã xác thực CSRF cho tệp. Kiểm tra phiên đăng nhập rồi thử lại."
             self.logger.error("LỖI TẢI: không lấy được CSRF token cho %s", record.ma_ho_so)
@@ -274,6 +285,10 @@ class Pipeline:
             succeeded.add(record.record_key)
             self._download_attachments(portal, record, detail_url=detail_url, csrf=csrf)
             return True
+        if record.nguon == "DVC" and response is not None and no_declaration_file(response):
+            record.download_status = "unavailable"
+            self._download_attachments(portal, record, detail_url=detail_url, csrf=csrf)
+            return False
         if response is None or response.status_code != 200:
             self.record_errors[record.record_key] = f"Cổng trả HTTP {getattr(response, 'status_code', 'không có phản hồi')} khi tải tệp. Kiểm tra kết nối/phiên rồi thử lại."
             self.logger.error("LỖI TẢI: %s HTTP=%s", record.ma_ho_so, getattr(response, "status_code", "-"))

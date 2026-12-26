@@ -28,6 +28,8 @@ def export_document_report(config, hooks):
     append_row(sheet, [title for _, title in columns])
     for row in rows:
         hooks.check()
+        if config.mode == 'tax' and not row.get('to_khai'):
+            row['to_khai'] = row.get('ten_tthc', '')
         row['_file_label'] = FILE_LABELS.get(row.get('_file_status'), 'Chưa tải')
         row['_notice_count'] = len(row.get('_notices') or [])
         append_row(sheet, [_excel_value(row.get(key)) for key, _ in columns])
@@ -43,6 +45,7 @@ def export_document_report(config, hooks):
     count = counters(rows)
     for key, value in [('Tài khoản', config.username), ('Từ ngày', config.from_date), ('Đến ngày', config.to_date),
                        ('Tìm thấy', count['found']), ('Đã tải hợp lệ', count['downloaded']), ('Chưa tải', count['pending']),
+                       ('Không có tệp', sum(row.get('_file_status') == 'unavailable' for row in rows)),
                        ('Tải lỗi', count['failed']), ('Nguồn tệp', str(config.source or config.output)),
                        ('Phạm vi', 'Toàn bộ kết quả hiện tại; không phụ thuộc bộ lọc bảng. Không sao chép tệp gốc.')]:
         append_row(summary, [key, _excel_value(value)])

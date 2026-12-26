@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [2.1.6] — 2026-12-26
+
+- Giữ tờ khai đã nộp trên eTax và Dịch vụ công trong danh sách tra cứu ngay cả
+  khi cổng không cung cấp tệp, kể cả tờ khai quyết toán thuế TNCN.
+- Thêm bộ lọc “Không có tệp” và hiển thị trạng thái này khi mở lại danh mục
+  hoặc xuất Excel. Tải hàng loạt bỏ qua các hồ sơ này và không tính là tải lỗi.
+- Trên Dịch vụ công, nếu cổng chỉ xác nhận thiếu tệp ở bước xem chi tiết hoặc
+  tải, ứng dụng cập nhật trạng thái ở bước đó. Vẫn tải được tờ khai chính khi
+  không có phụ lục.
+
+- Lỗi SSL/TLS khi kết nối cổng thuế hiển thị mã chẩn đoán và hướng xử lý:
+  phân biệt chứng chỉ hết hạn/chưa có hiệu lực, sai tên miền, thiếu CA tin cậy
+  và lỗi bắt tay TLS. Báo cáo health giữ mã lỗi; không xuất nội dung ngoại lệ
+  có thể chứa token và vẫn xác minh chứng chỉ HTTPS như trước.
+- Bản Windows xác minh HTTPS bằng kho chứng chỉ Windows giống Chrome/Edge,
+  tương thích CA do phần mềm bảo mật hoặc mạng doanh nghiệp quản lý mà không
+  tắt kiểm tra chứng chỉ.
+
 ## [2.1.5] — 2026-11-05
 
 - Bố cục gọn hơn: toolbar một hàng khi đủ rộng, ngày tùy chỉnh trong popup,

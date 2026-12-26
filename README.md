@@ -22,6 +22,11 @@ Bản Windows x64 chạy bằng một tệp EXE, không cần cài Python hoặc
 Mỗi lần mở app mặc định **Doanh nghiệp**, **30 ngày gần nhất** (tính cả hôm nay).
 CAPTCHA được đọc tự động tối đa 5 lần, sau đó chuyển sang nhập tay.
 
+Tờ khai đã nộp trên eTax hoặc Dịch vụ công vẫn hiện trong danh sách khi cổng không cung cấp tệp tải.
+Chọn **Không có tệp** trong bộ lọc trạng thái tải để xem riêng các hồ sơ này, kể cả tờ khai quyết toán TNCN.
+Nếu cổng chỉ báo thiếu tệp khi mở chi tiết hoặc khi tải, ứng dụng cập nhật trạng thái sau bước đó.
+Các hồ sơ này không tính vào số tệp thiếu hay tải lỗi.
+
 Để xử lý tệp có sẵn, chọn **Phân tích XML** → chọn XML/ZIP → chọn nơi xuất → chạy phân tích.
 Chế độ này không cần tài khoản hoặc Internet.
 

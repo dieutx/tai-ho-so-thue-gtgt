@@ -234,6 +234,30 @@ class DocumentStateTests(unittest.TestCase):
         self.assertEqual(RecordKey.parse(result.issues[0]['document_id']).remote_id, '900000001')
         self.assertIn('HTTP 500', result.issues[0]['message'])
 
+    def test_dvc_query_keeps_submissions_without_files_in_catalog(self):
+        from bs4 import BeautifulSoup
+
+        from gdt_tax.local_catalog import LocalCatalog
+        from tests.test_pipeline import dvc_search, make_handler
+
+        def search(kwargs):
+            soup = BeautifulSoup(dvc_search(kwargs), 'lxml')
+            cells = soup.select('tbody td')
+            cells[1].clear()
+            cells[-1].decompose()
+            return str(soup)
+
+        config = RunConfig('tax', self.root, username='fixture-user', password='fixture-secret',
+                           preferences=self.prefs, dvc=True, from_date='01/01/2026', to_date='31/01/2026',
+                           dry_run=True)
+        result = run_online(config, RunHooks(), StubCaptcha(), logging.getLogger('gdt_tax.test'),
+                            http=FakeHttp(make_handler(search=search)))
+        self.assertEqual(result.state, 'SUCCESS', result.message)
+        self.assertEqual((result.discovered, result.errors, result.downloaded), (2, 0, 0))
+        saved = LocalCatalog(self.root, account_fingerprint(config.username)).get_documents('tax')
+        self.assertEqual([r['_file_status'] for r in saved], ['unavailable', 'unavailable'])
+        self.assertTrue(all(r['ngay_nop'] and r['ma_ho_so'] and r['trang_thai'] for r in saved))
+
     def test_primary_completion_does_not_hide_failed_tax_notices(self):
         from tests.support import FakeResponse, route_of
         from tests.test_dvc_notices import DETAIL_HTML
@@ -339,6 +363,24 @@ class DesktopV2InteractionTests(unittest.TestCase):
         self.assertEqual(self.window.proxy_model.rowCount(), 0)
         self.window.proxy_model.set_status_filter('review')
         self.assertEqual(self.window.proxy_model.rowCount(), 3)
+
+    def test_filter_and_bulk_download_for_metadata_only_declarations(self):
+        account = account_fingerprint('fixture-user')
+        rows = [dict(CaseRecord(str(i), SOURCE_ETAX_LEGACY, account_key=account,
+                                to_khai=title).to_dict(), _file_status=status)
+                for i, (title, status) in enumerate([('05/QTT-TNCN', 'unavailable'), ('01/GTGT', 'not_downloaded')])]
+        self.window.controller.sessions.set_account('fixture-user', 'fixture-secret')
+        self.window.result = JobResult('SUCCESS', 'Query', self.root, rows=rows,
+                                      date_range=('01/06/2025', '30/06/2025'),
+                                      account_key=account, operation='query')
+        self.window.model.reset('tax', rows)
+        self.window.select_visible_header(0)
+        self.window.file_filter.setCurrentText('Không có tệp')
+        self.assertEqual(self.window.proxy_model.rowCount(), 1)
+        self.assertEqual(self.window.proxy_model.index(0, 1).data(), '05/QTT-TNCN')
+        with patch.object(self.window, 'launch') as launch:
+            self.window.download_checked()
+        self.assertEqual(launch.call_args.args[0].target_ids, (document_id('tax', rows[1]),))
 
     def test_select_visible_rows_and_download_uses_visible_period(self):
         rows = [dict(CaseRecord(str(i), SOURCE_ETAX_LEGACY, to_khai=title, account_key=account_fingerprint('fixture-user')).to_dict(), _file_status='not_downloaded')

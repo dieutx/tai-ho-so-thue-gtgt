@@ -43,6 +43,7 @@ class CaseRecord:
     attachment_result: str = ''
     portal_profile_version: str = ''
     routing_version: str = ''
+    download_status: str = 'unknown'
 
     @property
     def key(self) -> RecordKey:
@@ -95,6 +96,7 @@ class RunSummary:
     attachments_downloaded: int = 0
     attachments_reused: int = 0
     attachments_failed: int = 0
+    unavailable: int = 0
     routing_version: str = ''
     profile_versions: dict[str, str] = field(default_factory=dict)
     routing_issues: list[dict] = field(default_factory=list)
@@ -105,7 +107,7 @@ class RunSummary:
 
     @property
     def primary_complete(self) -> bool:
-        return self.skipped_periods == 0 and self.downloaded == self.expected
+        return self.skipped_periods == 0 and self.downloaded + self.unavailable == self.expected
 
     @property
     def search_complete(self) -> bool:

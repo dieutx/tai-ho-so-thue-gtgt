@@ -27,6 +27,38 @@ from ..run_hooks import RunHooks
 from .base import Portal
 
 
+def _missing_file_message(text: str, *, detail: bool = False) -> bool:
+    message = " ".join(text.split()).casefold().strip(" .!")
+    suffixes: tuple[str, ...] = (" tờ khai", " tờ khai đính kèm", " tờ khai để tải")
+    if not detail:
+        suffixes += ("", " đính kèm", " để tải")
+    return message in {
+        f"{prefix} {kind}{suffix}"
+        for prefix in ("không có", "không tìm thấy")
+        for kind in ("tệp", "file")
+        for suffix in suffixes
+    }
+
+
+def no_declaration_file(response) -> bool:
+    """Only accept explicit portal messages, never infer absence from HTTP errors or a broken ZIP."""
+    if response.status_code != 200 or len(response.content) > 16384 or response.content.startswith(b"PK"):
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = response.text
+    if isinstance(payload, dict):
+        if payload.get("content"):
+            return False
+        payload = payload.get("message") or payload.get("error")
+    if not isinstance(payload, str):
+        return False
+    if "<" in payload:
+        payload = BeautifulSoup(payload, "html.parser").get_text(" ", strip=True)
+    return _missing_file_message(payload)
+
+
 def json_wrapped_zip(response, record: CaseRecord) -> DownloadArtifact | None:
     """Cổng DVC có lúc trả ZIP bọc trong JSON base64 thay vì bytes ZIP.
 
@@ -67,6 +99,15 @@ class DvcPortal(Portal):
     #: Kết quả dò khả năng AJAX chỉ cần biết một lần cho mỗi lượt chạy: cổng
     #: không đổi giữa hai hồ sơ, nên hồ sơ sau không phải gửi lại request dò.
     _ajax_validation: bool | None = None
+
+    def fetch_detail_csrf(self, record: CaseRecord) -> tuple[str, str]:
+        url, csrf = super().fetch_detail_csrf(record)
+        # A missing annex or an empty notice list says nothing about the primary file.
+        if self.detail_html and "tờ khai" in self.detail_html.casefold():
+            detail = BeautifulSoup(self.detail_html, "lxml")
+            if any(_missing_file_message(text, detail=True) for text in detail.stripped_strings):
+                record.download_status = "unavailable"
+        return url, csrf
 
     def _pause(self, seconds: float) -> None:
         hooks = getattr(self.http, "hooks", None)

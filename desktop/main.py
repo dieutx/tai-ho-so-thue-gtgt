@@ -7,6 +7,10 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Phải chạy trước khi UI import requests/urllib3. Bản EXE khi đó xác minh HTTPS
+    # bằng Windows CryptoAPI giống Chrome/Edge và phần mềm bảo mật trên máy.
+    from gdt_tax.system_trust import enable_system_trust
+    enable_system_trust()
     from desktop.crash_log import install_crash_log
     install_crash_log()
     parser = argparse.ArgumentParser(description="Tải Hồ Sơ Thuế desktop")

@@ -24,6 +24,11 @@ from .http import HttpClient
 from .logging_setup import close_logging, configure_logging, configure_streams
 from .pipeline import Pipeline
 from .proxy import Proxy, parse_proxy
+from .system_trust import enable_system_trust
+
+# Console-script import module này trực tiếp. truststore vá cả SSLContext đã được
+# requests/urllib3 nạp, nhưng vẫn bật trước khi CLI tạo request đầu tiên.
+enable_system_trust()
 
 LOGGER_NAME = "gdt_tax"
 
@@ -310,7 +315,9 @@ def _main(argv: list[str] | None = None) -> int:
     if settings.dry_run:
         logger.info("Dry-run: tìm thấy %s hồ sơ, %s đoạn bị bỏ qua.", summary.discovered, summary.skipped_periods)
         return EXIT_OK if summary.search_complete else EXIT_INCOMPLETE
-    if settings.case_id and summary.expected == 1 and summary.downloaded == 0:
+    if getattr(summary, "unavailable", 0):
+        logger.info("Có %s hồ sơ chỉ tra cứu, không có tệp tải.", summary.unavailable)
+    elif settings.case_id and summary.expected == 1 and summary.downloaded == 0:
         logger.warning(
             "Không tìm thấy hoặc không tải được %s trong khoảng ngày đã cấu hình",
             settings.case_id,

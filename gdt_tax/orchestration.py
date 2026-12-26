@@ -100,14 +100,16 @@ def consume_record(context: RunContext, record: R, records, download: Callable[[
         download()
     if context.hooks.catalog_checkpoint and not context.settings.dry_run:
         context.hooks.catalog_checkpoint(record.to_dict())
+    unavailable = getattr(record, "download_status", "") == "unavailable" and key not in context.downloaded_ids
     if not context.settings.dry_run and targeted:
-        if key in context.downloaded_ids:
+        if unavailable or key in context.downloaded_ids:
             context.failed_ids.discard(key)
         else:
             context.failed_ids.add(key)
     context._persist(records)
-    state = ('Đã có hợp lệ' if key in context.reused_ids else 'Chỉ tra cứu' if context.settings.dry_run else
+    state = ('Không có tệp' if unavailable else 'Đã có hợp lệ' if key in context.reused_ids else
+             'Chỉ tra cứu' if context.settings.dry_run else
              'Đã tải' if key in context.downloaded_ids else 'Lỗi tải' if targeted else 'Chưa tải')
     context.hooks.emit(record=record.to_dict(), discovered=len(records), downloaded=len(context.downloaded_ids),
                        errors=len(context.failed_ids), file_state=state)
-    return key in context.downloaded_ids
+    return unavailable or key in context.downloaded_ids

@@ -55,7 +55,7 @@ def merge_metadata(old: dict, new: dict) -> dict:
                 notices.update({item.get('reference_key') or item.get('path'): item for item in value})
                 merged[field] = list(notices.values())
                 continue
-            if field == "_file_status" and value == "not_downloaded" and old.get(field) == "downloaded":
+            if field == "_file_status" and value in ("not_downloaded", "unavailable") and old.get(field) == "downloaded":
                 continue
             if field in {"trang_thai", "_cqt_status"} and str(value).lower() in {"unknown", "không rõ"} and old.get(field):
                 continue

@@ -41,6 +41,7 @@ from .http_policy import (
 )
 from .proxy import Proxy
 from .run_hooks import RunBudget, RunHooks
+from .tls_errors import TLSNetworkError, tls_failure
 from .traffic import (
     BODY_LOG_LIMIT,
     TrafficDumper,
@@ -359,13 +360,17 @@ class HttpClient:
         che trước khi đưa vào log.
         """
         detail = mask_secrets(type(error).__name__, self.secrets)
+        tls_code = None
+        if isinstance(error, requests.exceptions.SSLError):
+            tls_code, hint = tls_failure(error)
+            detail = f"{detail} [{tls_code}]: {hint}"
         message = f"Không gửi được {method} {safe_url(url)}: {detail}"
         if self.proxy is not None:
             message += (
                 f" (qua proxy {self.proxy.label} — kiểm tra proxy còn sống và "
                 "tài khoản còn hạn, hoặc bỏ GDT_PROXY_URL để đi trực tiếp)"
             )
-        return NetworkError(message)
+        return TLSNetworkError(tls_code, message) if tls_code else NetworkError(message)
 
     def _log_response(self, response: requests.Response) -> None:
         """Ghi lại phản hồi vừa nhận, kèm body đã che và cắt bớt."""

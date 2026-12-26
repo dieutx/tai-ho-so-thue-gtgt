@@ -115,7 +115,7 @@ def merge_rows(mode: str, existing: list[dict], incoming: list[dict]) -> list[di
         for field in FILE_METADATA:
             if old.get(field) and not row.get(field):
                 combined[field] = old[field]
-        if old.get("_file_status") == "downloaded" and row.get("_file_status") in (None, "", "not_downloaded"):
+        if old.get("_file_status") == "downloaded" and row.get("_file_status") in (None, "", "not_downloaded", "unavailable"):
             combined["_file_status"] = "downloaded"
         merged[key] = combined
     return list(merged.values())
@@ -155,7 +155,10 @@ def check_files(mode: str, rows: list[dict], folder: str | Path) -> list[dict]:
                       else "Danh mục không ghi tên tệp; bấm Tải tệp để lấy lại")
             failed = item.get('_file_status') == 'failed'
             status = 'failed' if failed else 'not_downloaded'
-            if failed:
+            if mode == 'tax' and item.get('download_status') == 'unavailable':
+                status = 'unavailable'
+                reason = 'Cổng không cung cấp tệp tờ khai để tải.'
+            elif failed:
                 reason = item.get('_error_message') or item.get('_file_reason') or reason
             item.update(_file_status=status, _file_state=FILE_LABELS[status],
                         _file_path="", _file_size=0, _file_reason=reason,

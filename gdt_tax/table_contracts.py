@@ -176,6 +176,24 @@ def _has_form(soup: BeautifulSoup, schema: TableSchema) -> bool:
                for form in soup.find_all("form")) if operation else False
 
 
+def legacy_metadata_row(row: Tag, cells: list[str]) -> bool:
+    """Require a submitted declaration and reject unfamiliar handlers."""
+    if not (cells[1] and cells[2] and cells[7]):
+        return False
+    for tag in [row, *row.find_all(True)]:
+        for attr in ("onclick", "href"):
+            action = str(tag.get(attr, "")).strip()
+            # eTax appends "return false;" to the notice link on QTT rows.
+            if action in ("", "#"):
+                continue
+            if not re.fullmatch(
+                r"(?:javascript:\s*)?thongBao\(\s*['\"][^'\"]+['\"]\s*\)\s*(?:;\s*(?:return\s+false;?)?)?",
+                action, re.I,
+            ):
+                return False
+    return True
+
+
 def _headerless_fingerprint(soup: BeautifulSoup, schema: TableSchema, nodes: list[Tag], raw: list[str]) -> bool:
     if len(raw) != len(schema.fields) or not raw[0].isdigit():
         return False
@@ -186,7 +204,8 @@ def _headerless_fingerprint(soup: BeautifulSoup, schema: TableSchema, nodes: lis
         return False
     if schema.name == "ETAX_LEGACY":
         match = re.search(r"downloadTkhai\(\s*['\"]([^'\"]+)['\"]", str(nodes[11]))
-        return bool(match and match.group(1) == raw[1] and raw[5].isdigit() and raw[6].isdigit() and not raw[8])
+        identity = match.group(1) == raw[1] if match else legacy_metadata_row(nodes[0].parent, raw)
+        return bool(identity and raw[5].isdigit() and (not raw[6] or raw[6].isdigit()) and not raw[8])
     if schema.name == "GNT":
         detail = re.search(r"chiTietCT\(\s*['\"]?(\d+)", str(nodes[4]))
         download = re.search(r"downloadGNT\(\s*['\"]?(\d+)", str(nodes[18]))

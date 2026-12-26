@@ -213,14 +213,17 @@ def run_online(config: RunConfig, hooks: RunHooks, captcha: Any,
     try:
         summary = pipeline.run()
         complete = summary.search_complete if config.mode == "tax" and config.dry_run else (True if config.dry_run else summary.complete)
+        resolved = pipeline.downloaded_ids | {
+            key for key, record in pipeline.records.items() if getattr(record, "download_status", "") == "unavailable"
+        }
         if config.target_ids is not None:
-            complete = set(pipeline.target_ids or ()).issubset(pipeline.downloaded_ids) and getattr(summary, 'attachments_complete', True)
+            complete = set(pipeline.target_ids or ()).issubset(resolved) and getattr(summary, 'attachments_complete', True)
         result.skipped = getattr(summary, "skipped_periods", 0)
         result.state = "SUCCESS" if complete else "PARTIAL"
         result.message = "Tra cứu hoàn tất" if config.dry_run else "Thành công"
         if not complete:
             result.message = "Chưa đầy đủ — có hồ sơ hoặc đoạn ngày bị bỏ qua"
-            primary_complete = (set(pipeline.target_ids or ()).issubset(pipeline.downloaded_ids)
+            primary_complete = (set(pipeline.target_ids or ()).issubset(resolved)
                                 if config.target_ids is not None else getattr(summary, 'primary_complete', False))
             if primary_complete and not getattr(summary, 'attachments_complete', True):
                 result.message = 'Đã tải tệp hồ sơ chính; thông báo cơ quan thuế chưa đầy đủ'

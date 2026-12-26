@@ -238,6 +238,56 @@ class DvcFlowTests(PipelineTestCase):
     def dvc_settings(self) -> Settings:
         return self.settings_for(from_date=date(2026, 1, 1), to_date=date(2026, 1, 31))
 
+    def test_dvc_metadata_only_and_downloadable_without_annex(self):
+        from desktop.documents import counters, verify_rows
+        from desktop.library import check_files
+
+        def search(kwargs):
+            soup = BeautifulSoup(dvc_search(kwargs), "lxml")
+            cells = soup.select("tbody td")
+            cells[-1].decompose()
+            if kwargs["params"]["page"] == 1:
+                cells[1].clear()
+                cells[4].string = "05/QTT-TNCN - Quyết toán thuế TNCN"
+            return str(soup)
+
+        summary, http = self.run_pipeline(make_handler(search=search), self.dvc_settings())
+        self.assertTrue(summary.complete)
+        self.assertEqual((summary.discovered, summary.unavailable, summary.downloaded), (2, 1, 1))
+        self.assertEqual(sum(route_of(c.path) == DVC_DOWNLOAD for c in http.calls), 1)
+        rows = json.loads((self.directory / "danh_sach_ho_so.json").read_text(encoding="utf-8"))
+        verified = verify_rows("tax", rows, self.directory)
+        row = next(r for r in verified if "QTT" in r["to_khai"])
+        self.assertEqual(row["trang_thai"], "Đã chấp nhận")
+        self.assertEqual(row["_file_state"], "Không có tệp")
+        self.assertEqual(check_files("tax", [row], self.directory)[0]["_file_status"], "unavailable")
+        self.assertEqual(counters(verified), dict(found=2, downloaded=1, pending=0, failed=0))
+
+    def test_dvc_detail_distinguishes_missing_primary_from_missing_annex(self):
+        base = make_handler(search=dvc_search)
+        details = iter(["<p>Không có file tờ khai</p>", DETAIL_HTML + "<p>Không có file đính kèm</p>"])
+
+        def handler(method, path, kwargs):
+            if route_of(path).startswith("/tchs/files/detail/"):
+                return FakeResponse(next(details))
+            return base(method, path, kwargs)
+
+        summary, _ = self.run_pipeline(handler, self.dvc_settings())
+        self.assertTrue(summary.complete)
+        self.assertEqual((summary.discovered, summary.unavailable, summary.downloaded), (2, 1, 1))
+
+    def test_dvc_explicit_no_file_and_broken_response(self):
+        base = make_handler(search=dvc_search)
+        responses = iter([FakeResponse(json_payload={"message": "Không có file tờ khai"}),
+                          FakeResponse("invalid zip")])
+
+        def handler(method, path, kwargs):
+            return next(responses) if route_of(path) == DVC_DOWNLOAD else base(method, path, kwargs)
+
+        summary, _ = self.run_pipeline(handler, self.dvc_settings())
+        self.assertEqual((summary.discovered, summary.unavailable, summary.downloaded), (2, 1, 0))
+        self.assertFalse(summary.complete)
+
     def test_phan_trang_va_tai_du_ho_so(self):
         summary, http = self.run_pipeline(make_handler(search=dvc_search), self.dvc_settings())
         self.assertEqual(summary.expected, 2)

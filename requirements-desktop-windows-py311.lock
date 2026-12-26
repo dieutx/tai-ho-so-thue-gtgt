@@ -30,5 +30,6 @@ setuptools==84.0.0
 shiboken6==6.8.3
 soupsieve==3.0.3
 sympy==1.14.0
+truststore==0.10.5
 typing-extensions==4.16.0
 urllib3==2.8.0

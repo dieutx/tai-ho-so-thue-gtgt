@@ -133,6 +133,13 @@ class PersonalParserTests(unittest.TestCase):
         self.assertEqual(record.ngay_nop, '19/11/2025 11:17:29')
         self.assertIn('chấp nhận', record.trang_thai)
 
+    def test_declaration_without_download_keeps_submission(self):
+        html = DECLARATION_HTML.split('<a href=')[0]
+        record, = parse_declarations(html)
+        self.assertEqual(record.ma_ho_so, "11020250000000001")
+        self.assertEqual(record.download_status, "unavailable")
+        self.assertEqual(parse_declarations(DECLARATION_HTML)[0].download_status, "available")
+
     def test_notice_table_takes_download_id_and_kind_from_link(self):
         notices = parse_notices(NOTICE_HTML)
         self.assertEqual(len(notices), 1)

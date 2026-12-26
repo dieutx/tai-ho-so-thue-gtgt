@@ -24,6 +24,9 @@ def storage_message(error, prefix='Không lưu được tệp'):
 def issue_hint(message) -> str:
     """Gợi ý xử lý theo nhóm lỗi; không thay đổi nội dung lỗi gốc."""
     text = str(message or '').casefold()
+    if any(marker in text for marker in ('ssl', 'tls_', 'chứng chỉ https')):
+        return ('Lỗi kết nối bảo mật: xem mã TLS trong chi tiết; kiểm tra ngày giờ Windows, '
+                'phiên bản ứng dụng và proxy/phần mềm kiểm tra HTTPS.')
     if any(marker in text for marker in ('hết hạn', 'phiên đăng nhập', 'đăng nhập lại')):
         return 'Phiên đăng nhập đã hết hạn: đăng nhập lại rồi thử lại tệp này.'
     if any(marker in text for marker in ('429', 'giới hạn tần suất', 'quá nhiều yêu cầu')):

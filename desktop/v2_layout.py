@@ -244,7 +244,7 @@ def build_workspace(window):
     self.file_filter = QComboBox()
     self.file_filter.setAccessibleName('Lọc theo trạng thái tải')
     for label, value in [('Tất cả hồ sơ', 'all'), ('Chưa tải', 'not_downloaded'), ('Đã tải', 'downloaded'),
-                         ('Tải lỗi', 'failed'), ('Cần kiểm tra', 'review')]:
+                         ('Tải lỗi', 'failed'), ('Cần kiểm tra', 'review'), ('Không có tệp', 'unavailable')]:
         self.file_filter.addItem(label, value)
     self.file_filter.setAccessibleName('Lọc theo trạng thái tải')
     self.filter_controls.addWidget(self.file_filter)

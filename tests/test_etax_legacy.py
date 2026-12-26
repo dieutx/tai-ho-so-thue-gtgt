@@ -517,6 +517,20 @@ class PipelineLegacyRoutingTests(unittest.TestCase):
                            sleep=lambda _seconds: None).run()
         return summary, http, state
 
+    def test_legacy_submission_with_only_notice_link(self):
+        html = fixture("etax_legacy_results.html").replace(
+            """<a onclick="downloadTkhai('11320200101110002')">Tải tờ khai</a>""", "")
+        html = html.replace('Tờ khai khấu trừ thuế thu nhập cá nhân (TT80)', '05/QTT-TNCN').replace(
+            """onclick="thongBao('11320200101119002')""",
+            """href="#" onclick="thongBao('11320200101119002'); return false;""")
+        record = parse_records(html, SOURCE_ETAX_LEGACY)[1]
+        self.assertEqual((record.ma_ho_so, record.to_khai, record.download_status),
+                         ('11320200101110002', '05/QTT-TNCN', 'unavailable'))
+        summary, _, state = self.run_pipeline({"query_html": html}, to_date=date(2020, 1, 31))
+        self.assertEqual((summary.discovered, summary.unavailable, summary.downloaded), (2, 1, 1))
+        self.assertTrue(summary.complete)
+        self.assertEqual(len(state["notice_downloads"]), 4)
+
     def test_legacy_duoc_dung_ngay_tu_doan_dau(self):
         summary, http, state = self.run_pipeline()
         queries = state["queries"]

@@ -34,7 +34,14 @@ from bs4 import BeautifulSoup, Tag
 from .constants import ALL_SOURCES, SOURCE_DVC, SOURCE_ETAX, SOURCE_ETAX_LEGACY
 from .csrf import attribute
 from .models import CaseRecord
-from .table_contracts import SCHEMAS, SKIP_NON_DATA, TableParse, TableSchema, parse_table
+from .table_contracts import (
+    SCHEMAS,
+    SKIP_NON_DATA,
+    TableParse,
+    TableSchema,
+    legacy_metadata_row,
+    parse_table,
+)
 
 ETAX_MIN_CELLS = 10
 DVC_MIN_CELLS = 12
@@ -75,6 +82,10 @@ def legacy_transaction_ids(html: str) -> dict[str, str]:
         row_html = str(row)
         case_id = legacy_message_id(row_html)
         transaction_id = legacy_transaction_id(row_html)
+        if transaction_id and not case_id:
+            cells = direct_cells(row)
+            if len(cells) >= ETAX_LEGACY_MIN_CELLS and legacy_metadata_row(row, cells):
+                case_id = cells[1]
         if case_id and transaction_id:
             mapping.setdefault(case_id, transaction_id)
     return mapping
@@ -149,20 +160,19 @@ def dvc_record(cells: list[str], case_id: str) -> CaseRecord | None:
 def etax_legacy_record(cells: list[str], row: Tag) -> Any:
     """Đọc một hàng bảng legacy (12 cột) thành hồ sơ.
 
-    Mã hồ sơ nằm trong lệnh ``downloadTkhai('...')`` của cột Thao tác; hàng
-    không có lệnh này (thông báo, tờ khai bị huỷ) được bỏ qua êm, không tính
-    là lỗi schema. Hàng có handler nhưng ID lệch vẫn là lỗi dữ liệu.
+    Giữ mã giao dịch để tra cứu khi cổng không có nút tải tờ khai.
     """
     if len(cells) < ETAX_LEGACY_MIN_CELLS:
         return SKIP_NON_DATA
     row_html = str(row)
     case_id = legacy_message_id(row_html)
-    if not case_id:
-        return SKIP_NON_DATA
-    if cells[1] != case_id:
+    if not case_id and not legacy_metadata_row(row, cells):
+        return SKIP_NON_DATA if not cells[1] or not cells[2] else None
+    if case_id and cells[1] != case_id:
         return None
     return CaseRecord(
-        ma_ho_so=case_id,
+        ma_ho_so=cells[1],
+        download_status="available" if case_id else "unavailable",
         nguon=SOURCE_ETAX_LEGACY,
         to_khai=cells[2],
         ky_tinh_thue=cells[3],
@@ -191,13 +201,21 @@ def parse_record_table(html: str, source: str, *, schema: TableSchema | None = N
                 return SKIP_NON_DATA
             if cells[1] != case_id:
                 return None
-            return etax_record(cells, case_id)
-        case_id = case_id_from_row(row, cells, fallback_index=2)
-        if not case_id:
-            return SKIP_NON_DATA
-        if cells[2] != case_id:
-            return None
-        return dvc_record(cells, case_id)
+            record = etax_record(cells, case_id)
+            action = cells[10]
+        else:
+            case_id = case_id_from_row(row, cells, fallback_index=2)
+            if not case_id:
+                return SKIP_NON_DATA
+            if cells[2] != case_id:
+                return None
+            record = dvc_record(cells, case_id)
+            action = cells[1]
+        # A detail button can lead to a primary ZIP even with zero attachments.
+        if record and action.casefold() in {"", "-", "—", "không có tệp", "không có file"}:
+            if not row.select_one("[data-ma-ho-so], [onclick], a[href], button"):
+                record.download_status = "unavailable"
+        return record
     return parse_table(html, schema or SCHEMAS[source], decode, lambda record: record.ma_ho_so)
 
 

@@ -47,7 +47,7 @@ KINDS = {
     'gnt': (GiayNopTien, 'ctu_id', 'tep_xml', 'ngay_lap', gnt_xml_filename, is_gnt_xml),
     'notice': (ThongBao, 'message_id', 'tep_pdf', 'ngay_gui', tb_pdf_filename, is_tb_document),
 }
-FILE_LABELS = {'not_downloaded': 'Chưa tải', 'queued': 'Đang chờ', 'downloading': 'Đang tải',
+FILE_LABELS = {'unavailable': 'Không có tệp', 'not_downloaded': 'Chưa tải', 'queued': 'Đang chờ', 'downloading': 'Đang tải',
                'downloaded': 'Đã tải', 'failed': 'Tải lỗi', 'skipped': 'Bỏ qua'}
 
 
@@ -202,7 +202,9 @@ def verify_rows(mode: str, rows: list[dict], output: Path, hooks: RunHooks | Non
             except OSError:
                 row['_file_reason'] = 'Không đọc được tệp hiện có; kiểm tra quyền hoặc tải lại'
         if row['_file_status'] != 'downloaded':
-            if (failed_ids and key in failed_ids) or (failed_ids is None and original.get('_file_status') == 'failed'):
+            if mode == 'tax' and row.get('download_status') == 'unavailable':
+                row.update(_file_status='unavailable', _file_reason='Cổng không cung cấp tệp tờ khai để tải.')
+            elif (failed_ids and key in failed_ids) or (failed_ids is None and original.get('_file_status') == 'failed'):
                 row['_file_status'] = 'failed'
                 row['_error_message'] = (errors or {}).get(key) or original.get('_error_message') or 'Tải chưa thành công. Kiểm tra kết nối/phiên và thử lại tệp này.'
             elif original.get('_file_status') == 'downloaded':

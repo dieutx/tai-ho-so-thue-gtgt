@@ -249,6 +249,8 @@ def parse_declarations(html: str) -> list[CaseRecord]:
             if "tiến trình" in header.casefold():
                 columns["status"] = index
                 break
+    # Some pages put the download links outside the table.
+    download_ids = set(re.findall(r"downloadGNT\(\s*['\"]?(\d+)['\"]?", html))
     records: list[CaseRecord] = []
     for row in rows:
         cells = [_clean(cell.get_text(" ", strip=True))
@@ -268,6 +270,7 @@ def parse_declarations(html: str) -> list[CaseRecord]:
 
         records.append(CaseRecord(
             ma_ho_so=transaction,
+            download_status="available" if transaction in download_ids else "unavailable",
             nguon=SOURCE_ETAX_LEGACY,
             to_khai=value("title"),
             ky_tinh_thue=value("period"),

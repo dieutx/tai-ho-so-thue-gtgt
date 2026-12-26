@@ -149,6 +149,7 @@ class V2InteractionMixin:
         self.model.reset(self.mode, state.rows)
         self.search.setText(state.filter_text)
         self.file_filter.setCurrentIndex(max(0, self.file_filter.findData(state.status_filter)))
+        self.file_filter.view().setRowHidden(self.file_filter.findData('unavailable'), self.mode != 'tax')
         self.file_filter.view().setRowHidden(4, self.mode == 'notice')
         self.cqt_filter.setCurrentIndex(max(0, self.cqt_filter.findData(state.cqt_filter)))
         self.proxy_model.set_cqt_filter(state.cqt_filter)
@@ -375,8 +376,13 @@ class V2InteractionMixin:
             if self.mode == 'tax' and self.detail_row and self.detail_row.get('_file_status') == 'downloaded':
                 self.detail_download.setText('Cập nhật hồ sơ')
             self.detail_download.setVisible(online)
-            self.detail_download.setEnabled(can_download and bool(self.detail_row))
-            self.detail_download.setToolTip('Chỉ tải tệp đang xem' if can_download else 'Tra cứu kỳ tương ứng bằng tài khoản hiện tại trước khi tải')
+            unavailable = self.detail_row and self.detail_row.get('_file_status') == 'unavailable'
+            self.detail_download.setEnabled(can_download and bool(self.detail_row) and not unavailable)
+            if unavailable:
+                self.detail_download.setText('Không có tệp')
+                self.detail_download.setToolTip('Cổng không cung cấp tệp tờ khai để tải.')
+            else:
+                self.detail_download.setToolTip('Chỉ tải tệp đang xem' if can_download else 'Tra cứu kỳ tương ứng bằng tài khoản hiện tại trước khi tải')
 
     def selection_changed(self):
         count = len(self.model.checked)
@@ -441,6 +447,11 @@ class V2InteractionMixin:
     def download_rows(self, rows, *, refresh=False):
         if self.controller.busy or not rows:
             return
+        if not refresh:
+            rows = [row for row in rows if row.get('_file_status') != 'unavailable']
+            if not rows:
+                self.error('Các hồ sơ đã chọn không có tệp để tải.')
+                return
         if not self.can_target_download():
             self.error('Tra cứu kỳ tương ứng bằng tài khoản hiện tại trước khi tải các tệp này.')
             return
@@ -750,6 +761,8 @@ class V2InteractionMixin:
         for key, label in labels[self.mode]:
             if key == 'trang_thai' and self.mode == 'tax':
                 value = self.model._cqt_status(row)
+            elif key == 'to_khai':
+                value = str(row.get(key) or row.get('ten_tthc') or '—')
             elif key == 'so_tien':
                 value = display_amount(row.get(key), str(row.get('loai_tien', '')))
             else:
@@ -883,7 +896,7 @@ class V2InteractionMixin:
         if self.mode != 'offline':
             if row.get('_file_status') == 'downloaded':
                 menu.addAction('Xem file', lambda: (self.details(), self.open_detail_file()))
-            else:
+            elif row.get('_file_status') != 'unavailable':
                 action = menu.addAction('Tải riêng tệp này', lambda: self.download_rows([row]))
                 action.setEnabled(self.can_target_download() and not self.controller.busy)
             menu.addAction('Sao chép mã đầy đủ', lambda: QApplication.clipboard().setText(document_id(self.mode, row)))
@@ -908,7 +921,9 @@ class V2InteractionMixin:
         else:
             count = counters(rows)
             total = max(result.inventory_total, count['found']) if result else count['found']
-            self.counts.setText(f"Kỳ đang xem: {count['found']} hồ sơ  ·  Đã tải: {count['downloaded']}  ·  Thiếu: {count['pending']}  ·  Lỗi: {count['failed']}")
+            unavailable = sum(row.get('_file_status') == 'unavailable' for row in rows)
+            suffix = f"  ·  Không có tệp: {unavailable}" if unavailable else ""
+            self.counts.setText(f"Kỳ đang xem: {count['found']} hồ sơ  ·  Đã tải: {count['downloaded']}  ·  Thiếu: {count['pending']}  ·  Lỗi: {count['failed']}{suffix}")
             if result:
                 self.counts.setToolTip(f'Tổng kho: {total}. Chỉ số trên thanh này thuộc kỳ đang xem, không đổi theo tìm kiếm/bộ lọc bảng. Cần xác minh định danh: {result.quarantined}')
         if result:
@@ -964,6 +979,8 @@ class V2InteractionMixin:
             old = self.pending_rows.get(key, {})
             state = payload.get('file_state', '')
             file_status = 'downloaded' if state in {'Đã tải', 'Đã có hợp lệ'} else 'failed' if state == 'Lỗi tải' else 'not_downloaded'
+            if state == 'Không có tệp':
+                file_status = 'unavailable'
             if self.active_config.target_ids is not None and key not in self.active_config.target_ids:
                 file_status = old.get('_file_status', 'not_downloaded')
             row.update(_file_status=file_status, _file_state=FILE_LABELS[file_status])
