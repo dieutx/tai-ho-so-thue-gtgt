@@ -17,7 +17,7 @@ from typing import Any
 
 from gdt_tax.atomic import replace_with_retry
 
-from .domain import submission_key
+from .domain import filing_type, submission_key
 from .feedback_service import list_feedback_items
 
 MANIFEST_NAME = 'manifest.json'
@@ -83,6 +83,9 @@ def export_submission_bundle(row: dict, target: str | Path, *, taxpayer_key: str
         'taxpayer_key': taxpayer_key,
         'source': row.get('nguon') or '',
         'source_id': row.get('ma_ho_so') or '',
+        'submission_number': row.get('lan_nop') or '',
+        'filing_type': row.get('loai_to_khai') or '',
+        'amendment_number': row.get('lan_bo_sung') or '',
         'declaration': {},
         'feedback': [],
         'missing': [],
@@ -166,5 +169,64 @@ def export_submission_bundle(row: dict, target: str | Path, *, taxpayer_key: str
                         missing=list(manifest['missing']), manifest=manifest)
 
 
-__all__ = ['BundleResult', 'MANIFEST_NAME', 'SCHEMA_VERSION', 'export_submission_bundle',
+def _reserve_zip(folder: Path, row: dict) -> Path:
+    """Reserve a unique destination without overwriting a source or previous export."""
+    parts = [str(row.get('to_khai') or '').split(' - ')[0][:26], row.get('ky_tinh_thue'),
+             filing_type(row), f"Lan-{row['lan_nop']}" if row.get('lan_nop') else '', row.get('ma_ho_so')]
+    stem = 'HoSo_' + '_'.join(_INVALID_CHARS.sub('-', str(part)).strip('. ') for part in parts if part and part != '—')
+    stem = stem[:120].rstrip('. ')
+    index = 1
+    while True:
+        target = folder / (stem + (f' ({index})' if index > 1 else '') + '.zip')
+        try:
+            target.touch(exist_ok=False)
+            return target
+        except FileExistsError:
+            index += 1
+
+
+def export_selected_bundles(config, hooks):
+    """Export each selected submission independently, retaining finished ZIPs on cancel."""
+    from gdt_tax.run_hooks import RunCancelled
+
+    from .documents import document_id
+    from .services import JobResult
+
+    total = len(config.input_rows)
+    result = JobResult('SUCCESS', '', config.output, discovered=total)
+    for index, row in enumerate(config.input_rows):
+        hooks.emit(bundles_done=index, bundles_total=total)
+        try:
+            hooks.check()
+        except RunCancelled:
+            result.state = 'CANCELLED'
+            break
+        try:
+            target = _reserve_zip(config.output, row)
+            try:
+                bundle = export_submission_bundle(row, target, taxpayer_key=config.username)
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
+        except (OSError, ValueError, zipfile.LargeZipFile) as exc:
+            result.skipped += 1
+            message = f'Không xuất được ZIP. {exc}'
+        else:
+            result.files.append(bundle.path)
+            if not bundle.missing:
+                continue
+            message = f'{bundle.path.name} thiếu ' + ', '.join(item['name'] for item in bundle.missing)
+        result.issues.append({'document_id': document_id('tax', row), 'message': message})
+    if result.state != 'CANCELLED':
+        hooks.emit(bundles_done=total, bundles_total=total)
+        if result.issues:
+            result.state = 'PARTIAL' if result.files else 'ERROR'
+    prefix = 'Đã dừng · ' if result.state == 'CANCELLED' else ''
+    result.message = f'{prefix}Đã xuất {len(result.files)}/{total} ZIP'
+    if result.issues:
+        result.message += f' · {len(result.issues)} hồ sơ cần kiểm tra'
+    return result
+
+
+__all__ = ['BundleResult', 'MANIFEST_NAME', 'SCHEMA_VERSION', 'export_submission_bundle', 'export_selected_bundles',
            'safe_archive_name']

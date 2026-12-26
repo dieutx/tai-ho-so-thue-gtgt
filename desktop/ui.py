@@ -885,7 +885,7 @@ class MainWindow(V2InteractionMixin, QMainWindow):
             self.error("Chọn thư mục lưu chung")
             return
         try:
-            if config.mode not in {"offline", "saved", "library"}:
+            if config.action != "export_bundles" and config.mode not in {"offline", "saved", "library"}:
                 config.settings()
             if self.controller.start(config):
                 self.catalog_refresh_timer.stop()

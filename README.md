@@ -27,6 +27,11 @@ Chọn **Không có tệp** trong bộ lọc trạng thái tải để xem riên
 Nếu cổng chỉ báo thiếu tệp khi mở chi tiết hoặc khi tải, ứng dụng cập nhật trạng thái sau bước đó.
 Các hồ sơ này không tính vào số tệp thiếu hay tải lỗi.
 
+Trong tab **Tờ khai**, xem **Lần nộp** và **Loại tờ khai** để phân biệt bản chính thức với từng lần bổ sung.
+Để xuất nhiều hồ sơ, tích các dòng cần lấy, bấm **Xuất ZIP đã chọn…** và chọn thư mục đích.
+Mỗi lần nộp có một ZIP riêng gồm tờ khai và phản hồi đã lưu trên máy. Các dòng đã chọn vẫn được xuất
+khi bị ẩn bởi bộ lọc. Bấm **Xem chi tiết** sau khi xuất để kiểm tra hồ sơ thiếu tệp.
+
 Để xử lý tệp có sẵn, chọn **Phân tích XML** → chọn XML/ZIP → chọn nơi xuất → chạy phân tích.
 Chế độ này không cần tài khoản hoặc Internet.
 

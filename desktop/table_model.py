@@ -21,6 +21,7 @@ from .domain import (
     BUSINESS_REJECTED,
     BUSINESS_UNKNOWN,
     business_status_from_text,
+    filing_type,
     fold_text,
     period_key,
 )
@@ -29,7 +30,8 @@ from .notices import STATE_LABELS, row_attachment_problem
 
 COLUMNS = {
     'tax': [('_selected', 'Chọn'), ('to_khai', 'Hồ sơ / Tờ khai'), ('ky_tinh_thue', 'Kỳ tính thuế'),
-            ('ngay_nop', 'Ngày nộp'), ('trang_thai', 'Trạng thái CQT'), ('_notice_state', 'Phản hồi CQT'),
+            ('ngay_nop', 'Ngày nộp'), ('lan_nop', 'Lần nộp'), ('loai_to_khai', 'Loại tờ khai'),
+            ('trang_thai', 'Trạng thái CQT'), ('_notice_state', 'Phản hồi CQT'),
             ('_file_status', 'Trạng thái tải'), ('_action', 'Thao tác')],
     'gnt': [('_selected', 'Chọn'), ('so_gnt', 'Số giấy nộp tiền'), ('ngay_lap', 'Ngày lập'),
             ('so_tien', 'Số tiền'), ('trang_thai', 'Trạng thái nộp / phê duyệt'), ('_file_status', 'Tệp XML'), ('_action', 'Thao tác')],
@@ -67,6 +69,8 @@ class RecordsModel(QAbstractTableModel):
         """Chuẩn hóa một lần khi reset; tránh fold lại toàn bộ khi gõ tìm kiếm."""
         notices = row.get('_notices') or []
         parts = [str(value) for key, value in row.items() if not key.startswith('_')]
+        if 'ma_ho_so' in row:
+            parts.append(filing_type(row))
         parts += [str(item.get(key) or '') for item in notices
                   for key in ('so_thong_bao', 'ten_thong_bao', 'ly_do')]
         return fold_text(' '.join(parts))
@@ -219,6 +223,8 @@ class RecordsModel(QAbstractTableModel):
             return '⋯'
         if key == 'so_tien':
             return display_amount(row.get(key), str(row.get('loai_tien', '')))
+        if key == 'loai_to_khai':
+            return filing_type(row)
         if key == 'to_khai':
             return str(row.get(key) or row.get('ten_tthc') or row.get('ma_ho_so') or '—')
         if key == 'so_gnt':
@@ -394,6 +400,12 @@ class RecordsProxy(QSortFilterProxyModel):
         first, second = model.rows[left.row()], model.rows[right.row()]
         if key in {'ngay_nop', 'ngay_lap', 'ngay_gui'}:
             return event_datetime(first.get(key)) < event_datetime(second.get(key))
+        if key in {'lan_nop', 'loai_to_khai'}:
+            def order(row):
+                value = str(row.get('lan_nop' if key == 'lan_nop' else 'lan_bo_sung') or '')
+                return (fold_text(row.get('loai_to_khai')) if key == 'loai_to_khai' else '',
+                        int(value) if value.isdecimal() else -1)
+            return order(first) < order(second)
         if key == 'ky_tinh_thue':
             return period_key(first.get(key)) < period_key(second.get(key))
         if key == 'so_tien':

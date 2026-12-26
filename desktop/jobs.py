@@ -207,6 +207,9 @@ class Worker(QObject):
                 from gdt_tax.identity import account_fingerprint
                 from gdt_tax.local_catalog import LocalCatalog
                 LocalCatalog(self.config.output, account_fingerprint(self.config.username)).upsert_documents(self.config.mode, rows)
+            elif self.config.action == 'export_bundles':
+                from .bundle import export_selected_bundles
+                result = export_selected_bundles(self.config, hooks)
             elif self.config.action == 'export_report':
                 from .reports import export_document_report
                 result = export_document_report(self.config, hooks)

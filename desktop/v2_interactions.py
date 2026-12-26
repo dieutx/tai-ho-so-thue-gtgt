@@ -36,7 +36,7 @@ from .documents import (
     document_label,
     remote_document_id,
 )
-from .domain import INTEGRITY_LABELS, INTEGRITY_NOT_CHECKED, submission_key
+from .domain import INTEGRITY_LABELS, INTEGRITY_NOT_CHECKED, filing_type, submission_key
 from .errors import issue_hint
 from .library import catalog_view
 from .notices import STATE_LABELS, attachment_totals, row_attachment_problem
@@ -371,6 +371,9 @@ class V2InteractionMixin:
         if hasattr(self, 'refresh_selected_button'):
             self.refresh_selected_button.setVisible(self.mode == 'tax')
             self.refresh_selected_button.setEnabled(can_download and bool(self.model.checked))
+        if hasattr(self, 'export_selected_zip'):
+            self.export_selected_zip.setVisible(self.mode == 'tax')
+            self.export_selected_zip.setEnabled(not busy and bool(self.model.checked))
         if hasattr(self, 'detail_download'):
             self.detail_download.setText('Thử lại tệp' if self.detail_row and self.detail_row.get('_file_status') == 'failed' else 'Tải tệp')
             if self.mode == 'tax' and self.detail_row and self.detail_row.get('_file_status') == 'downloaded':
@@ -394,7 +397,7 @@ class V2InteractionMixin:
                 if source_row is not None:
                     visible.add(document_id(self.mode, self.model.rows[source_row]))
         hidden = len(self.model.checked - visible)
-        self.selection_label.setText(f'Đã chọn {count} tệp' + (f' · {hidden} đang ẩn bởi bộ lọc' if hidden else ''))
+        self.selection_label.setText(f'Đã chọn {count} hồ sơ' + (f' · {hidden} đang ẩn bởi bộ lọc' if hidden else ''))
         self.selection_label.setToolTip('Tải các tệp đã chọn sẽ tải cả tệp đang bị ẩn bởi bộ lọc. Bấm Bỏ chọn để xóa toàn bộ lựa chọn.')
         self.sync_actions()
 
@@ -644,6 +647,18 @@ class V2InteractionMixin:
             return
         self.status.setText(f'Đã lưu tệp phản hồi: {target.name}')
 
+    def export_checked_bundles(self):
+        if self.mode != 'tax' or self.controller.busy:
+            return
+        rows = [dict(row) for row in self.model.rows if document_id('tax', row) in self.model.checked]
+        if not rows:
+            return
+        start = str(self.result.output) if self.result else self.output.text()
+        folder = QFileDialog.getExistingDirectory(self, f'Xuất {len(rows)} hồ sơ, mỗi hồ sơ một ZIP', start)
+        if folder:
+            self.launch(RunConfig('tax', Path(folder), username=self.taxpayer_key(),
+                                  action='export_bundles', input_rows=rows), clear=False)
+
     def export_detail_bundle(self) -> None:
         if self.detail_row:
             self.export_submission(self.detail_row)
@@ -749,7 +764,8 @@ class V2InteractionMixin:
             return
         self.detail_row = row
         labels = {'tax': [('to_khai', 'Tờ khai'), ('ma_ho_so', 'Mã hồ sơ'), ('ky_tinh_thue', 'Kỳ tính thuế'),
-                          ('ngay_nop', 'Ngày nộp'), ('trang_thai', 'Trạng thái CQT')],
+                          ('ngay_nop', 'Ngày nộp'), ('lan_nop', 'Lần nộp'), ('loai_to_khai', 'Loại tờ khai'),
+                          ('trang_thai', 'Trạng thái CQT')],
                   'gnt': [('so_gnt', 'Số giấy nộp tiền'), ('ctu_id', 'Mã chứng từ'), ('ngay_lap', 'Ngày lập'),
                           ('so_tien', 'Số tiền'), ('trang_thai', 'Trạng thái nộp / phê duyệt')],
                   'notice': [('ten_thong_bao', 'Tên thông báo'), ('so_thong_bao', 'Số thông báo'),
@@ -761,6 +777,8 @@ class V2InteractionMixin:
         for key, label in labels[self.mode]:
             if key == 'trang_thai' and self.mode == 'tax':
                 value = self.model._cqt_status(row)
+            elif key == 'loai_to_khai':
+                value = filing_type(row)
             elif key == 'to_khai':
                 value = str(row.get(key) or row.get('ten_tthc') or '—')
             elif key == 'so_tien':
@@ -955,6 +973,11 @@ class V2InteractionMixin:
 
     def on_progress(self, payload):
         from .ui import MODES, TITLES
+        if 'bundles_done' in payload:
+            done, total = payload['bundles_done'], payload['bundles_total']
+            self.status.setText(f'Đang xuất ZIP · {done}/{total} hồ sơ')
+            self.progress.setRange(0, total)
+            self.progress.setValue(done)
         if 'captcha_message' in payload:
             self.status.setText(payload['captcha_message'])
         if 'session' in payload:
@@ -1005,7 +1028,11 @@ class V2InteractionMixin:
         self.last_task = result
         task_result = result
         self.refresh_account()
-        if config and config.mode == 'login':
+        if config and config.action == 'export_bundles':
+            self.status.setText(f"<a href='issues'>{html.escape(result.message)} · Xem chi tiết</a>")
+            self.status.setToolTip(str(result.output))
+            self.sync_actions()
+        elif config and config.mode == 'login':
             self.save_login(config, result.state == 'SUCCESS')
             self.status.setText(result.message)
             after, self.after_login = self.after_login, None
@@ -1120,6 +1147,9 @@ class V2InteractionMixin:
                  f'<p>Phát hiện {result.discovered} · Yêu cầu tải {result.requested} · Tệp hoàn tất trong tác vụ {result.downloaded} · Đã có hợp lệ {result.reused} · Lỗi {result.errors}</p>',
                  f'<p>Đoạn/nguồn chưa xử lý: {result.skipped}. Tệp đã có hợp lệ được giữ; không gộp bỏ qua nguồn thành tệp tải thành công.</p>',
                  f'<p>Nơi lưu: {html.escape(str(result.output))}</p>']
+        if result.operation == 'export_bundles':
+            parts = [parts[1], parts[-1]]
+            parts.extend(f'<p>{html.escape(path.name)}</p>' for path in result.files)
         for issue in result.issues:
             message = issue.get('message', '')
             parts.append(f'<p><b>{html.escape(document_label(issue.get("document_id") or ""))}</b><br>'
@@ -1398,6 +1428,9 @@ class V2InteractionMixin:
             return
         width, height = self.width(), self.height()
         self.ultra = width < 850 or height < 560
+        self.download_selected_button.setText('Tải tệp' if width < 850 else 'Tải các tệp đã chọn')
+        self.refresh_selected_button.setText('Cập nhật' if width < 850 else 'Cập nhật đã chọn')
+        self.export_selected_zip.setText('Xuất ZIP…' if width < 850 else 'Xuất ZIP đã chọn…')
         self.layout_root.setContentsMargins(8 if self.ultra else 12, 4 if self.ultra else 8, 8 if self.ultra else 12, 4 if self.ultra else 8)
         self.layout_root.setSpacing(4 if self.ultra else 7)
         self.navigation.setVisible(width < 600)
@@ -1443,7 +1476,7 @@ class V2InteractionMixin:
                 target = {'_selected': 34, '_action': 75, '_file_status': 83, '_notice_state': 130, 'ngay_nop': 128,
                           'ngay_lap': 128, 'ngay_gui': 128, 'trang_thai': 150,
                           'ten_thong_bao': 220, 'so_thong_bao': 150, 'co_quan_gui': 180,
-                          'ky_tinh_thue': 95, 'so_tien': 120, 'form_code': 90,
+                          'lan_nop': 74, 'loai_to_khai': 124, 'ky_tinh_thue': 95, 'so_tien': 120, 'form_code': 90,
                           'form_version': 80, 'status': 120}.get(key, 160)
                 if width < 850:
                     target = {'_selected': 30, '_action': 65, '_file_status': 76, 'ngay_nop': 108,
@@ -1454,7 +1487,10 @@ class V2InteractionMixin:
                 for index, (key, _) in enumerate(columns):
                     if key in state.column_widths and not self.table.isColumnHidden(index):
                         self.table.setColumnWidth(index, state.column_widths[key])
-            self.table.horizontalHeader().setSectionResizeMode(0 if self.mode == 'offline' else 1, QHeaderView.ResizeMode.Stretch)
+            if self.mode == 'tax' and width < 1140:
+                self.table.setColumnWidth(1, max(180, min(self.table.columnWidth(1), width // 4)))
+            else:
+                self.table.horizontalHeader().setSectionResizeMode(0 if self.mode == 'offline' else 1, QHeaderView.ResizeMode.Stretch)
         finally:
             self._applying_widths = False
         self.position_drawer()

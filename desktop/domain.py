@@ -174,6 +174,15 @@ def business_status_from_text(value: Any) -> str:
     return BUSINESS_UNKNOWN
 
 
+def filing_type(row: dict) -> str:
+    """Ưu tiên loại do cổng trả về, chỉ thêm số bổ sung khi có dữ liệu."""
+    kind = str(row.get('loai_to_khai') or '').strip()
+    extra = str(row.get('lan_bo_sung', '')).strip()
+    if extra.isdecimal() and int(extra) > 0 and fold_text(kind) in ('', 'bo sung', 'bs'):
+        return f'Bổ sung lần {extra}'
+    return kind or '—'
+
+
 def download_status_from_row(row: dict) -> str:
     """Trạng thái tệp của một dòng; tách hoàn toàn khỏi trạng thái CQT."""
     value = str(row.get("_file_status") or DOWNLOAD_NOT_DOWNLOADED)

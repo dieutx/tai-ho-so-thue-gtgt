@@ -48,6 +48,31 @@ class BundleTests(unittest.TestCase):
             row['_notices'] = extra_notices
         return row
 
+    def test_separate_zips_keep_feedback_and_skip_missing_without_overwriting(self):
+        from desktop.bundle import export_selected_bundles
+        from desktop.services import RunConfig
+        from gdt_tax.run_hooks import RunHooks
+        rows = [self.make_row(case, feedback=[(case + '.xml', 'Tiếp nhận', '1/TB')])
+                for case in ('case-A', 'case-B')]
+        rows[0].update(lan_nop='2', loai_to_khai='Bổ sung', lan_bo_sung='1')
+        rows.insert(1, CaseRecord('empty', SOURCE_DVC).to_dict())
+        config = RunConfig('tax', self.root, action='export_bundles', input_rows=rows)
+        config.validate()
+        result = export_selected_bundles(config, RunHooks())
+        self.assertEqual((result.state, result.skipped, len(result.files)), ('PARTIAL', 1, 2))
+        for path, case in zip(result.files, ('case-A', 'case-B'), strict=True):
+            with zipfile.ZipFile(path) as archive:
+                manifest = json.loads(archive.read('manifest.json'))
+                self.assertEqual(manifest['source_id'], case)
+                self.assertEqual([n for n in archive.namelist() if n.startswith('phan-hoi/')],
+                                 ['phan-hoi/' + case + '.xml'])
+                if case == 'case-A':
+                    self.assertEqual(manifest['submission_number'], '2')
+                    self.assertEqual(manifest['amendment_number'], '1')
+        again = export_selected_bundles(config, RunHooks())
+        self.assertTrue(set(again.files).isdisjoint(result.files))
+        self.assertFalse(list(self.root.glob('HoSo_*empty*.zip')))
+
     def test_bundle_includes_declaration_and_only_its_feedback(self):
         row_a = self.make_row('case-A', feedback=[
             ('tiep-nhan.xml', 'Tiếp nhận hồ sơ', '1/TB'),
@@ -144,6 +169,28 @@ class HistoryRetryTests(unittest.TestCase):
     def tearDown(self):
         self.window.close()
         self.temp.cleanup()
+
+    def test_checked_export_and_filing_columns(self):
+        from desktop.table_model import COLUMNS
+        rows = [CaseRecord(str(i), SOURCE_DVC, lan_nop=str(i), loai_to_khai=kind,
+                           lan_bo_sung=extra).to_dict()
+                for i, kind, extra in [(1, 'Chính thức', '0'), (2, 'Bổ sung', '1'), (10, '', '')]]
+        self.window.model.reset('tax', rows)
+        columns = dict((name, i) for i, (name, _) in enumerate(COLUMNS['tax']))
+        model = self.window.model
+        self.assertEqual(model.index(0, columns['loai_to_khai']).data(), 'Chính thức')
+        self.assertEqual(model.index(1, columns['loai_to_khai']).data(), 'Bổ sung lần 1')
+        self.assertEqual(model.index(1, columns['lan_nop']).data(), '2')
+        self.assertEqual(model.index(2, columns['loai_to_khai']).data(), '—')
+        self.window.search.setText('bo sung')
+        self.window.select_visible_header(0)
+        self.window.search.clear()
+        with patch('desktop.v2_interactions.QFileDialog.getExistingDirectory', return_value=str(self.root)), \
+                patch.object(self.window, 'launch') as launch:
+            self.window.export_selected_zip.click()
+        config = launch.call_args.args[0]
+        self.assertEqual(config.action, 'export_bundles')
+        self.assertEqual([r['ma_ho_so'] for r in config.input_rows], ['2'])
 
     def test_history_retry_targets_only_failed_rows_of_current_mode(self):
         from desktop.services import JobResult

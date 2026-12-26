@@ -278,10 +278,14 @@ def build_workspace(window):
     selection.setContentsMargins(0, 0, 0, 0)
     self.selection_label = QLabel()
     selection.addWidget(self.selection_label)
-    selection.addWidget(button('Tải các tệp đã chọn', self.download_checked))
+    self.download_selected_button = button('Tải các tệp đã chọn', self.download_checked)
+    selection.addWidget(self.download_selected_button)
     self.refresh_selected_button = button('Cập nhật đã chọn', self.refresh_checked,
                                          'Tra cứu từng mã để cập nhật trạng thái CQT và phản hồi; dùng lại tệp đã có hợp lệ')
     selection.addWidget(self.refresh_selected_button)
+    self.export_selected_zip = button('Xuất ZIP đã chọn…', self.export_checked_bundles,
+                                      'Mỗi lần nộp một ZIP riêng, gồm tờ khai và phản hồi đã lưu trên máy')
+    selection.addWidget(self.export_selected_zip)
     selection.addWidget(button('Bỏ chọn', self.clear_selection))
     selection.addStretch()
     results.addWidget(self.selection_bar)

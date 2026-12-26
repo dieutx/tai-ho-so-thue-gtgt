@@ -99,6 +99,11 @@ class RunConfig:
     def validate(self) -> None:
         if self.mode not in {"tax", "gnt", "notice", "offline", "login", "batch", "import", "saved", "library"}:
             raise ValueError("Chế độ không hợp lệ")
+        if self.action == 'export_bundles':
+            if self.mode != 'tax' or not self.input_rows:
+                raise ValueError('Chọn tờ khai để xuất ZIP.')
+            check_writable_directory(self.output)
+            return
         if self.action not in {"", "download_selected", "refresh_selected", "verify", "export_report"}:
             raise ValueError("Thao tác không hợp lệ")
         if self.action == "verify":

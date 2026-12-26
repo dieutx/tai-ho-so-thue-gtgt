@@ -4,6 +4,11 @@
 
 ## [2.1.6] — 2026-12-26
 
+- Bảng và chi tiết tờ khai hiển thị lần nộp, loại chính thức hoặc bổ sung và
+  số lần bổ sung khi cổng cung cấp.
+- Chọn nhiều tờ khai để xuất một ZIP riêng cho mỗi lần nộp, kèm phản hồi
+  tương ứng. Giữ nguyên tệp đã có và báo các hồ sơ thiếu tệp.
+
 - Giữ tờ khai đã nộp trên eTax và Dịch vụ công trong danh sách tra cứu ngay cả
   khi cổng không cung cấp tệp, kể cả tờ khai quyết toán thuế TNCN.
 - Thêm bộ lọc “Không có tệp” và hiển thị trạng thái này khi mở lại danh mục
